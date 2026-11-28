@@ -5,6 +5,9 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 
 import com.pubburi.pub.model.dao.UserDao;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -177,6 +180,51 @@ class JpaAccountIntegrationTests extends JpaAccountTestSupport {
             assertEquals(0, response.body().path("data").path("orders").size());
             assertEquals(200, request(owner, "POST", "/api/auth/logout", null).status()); assertEquals(401, profile(owner, id).status());
         } finally { clean(sql, id, null, List.of()); }
+    }
+
+    @Test void registrationRejectsSlashIdentifiersWithoutChangingExistingAccountAuthentication() throws Exception {
+        var sql = control();
+        var guest = client();
+        String prefix = accountId();
+        String blockedId = prefix + "/member";
+        String normalId = prefix + ".한글-회원";
+        String availability = "/api/users/id-available?id=";
+        String normalPath = URLEncoder.encode(normalId, StandardCharsets.UTF_8);
+        try {
+            var checked = request(guest, "GET", availability + URLEncoder.encode(blockedId, StandardCharsets.UTF_8), null);
+            var rejected = request(guest, "POST", "/api/users", registration(blockedId));
+            for (var response : List.of(checked, rejected)) {
+                assertEquals(400, response.status());
+                assertTrue(response.body().path("data").isNull());
+                assertEquals("VALIDATION_FAILED", response.body().at("/error/code").textValue());
+                var field = response.body().at("/error/fields/id");
+                assertTrue(field.isTextual());
+                assertFalse(field.textValue().isBlank());
+            }
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM pubburi.t_user WHERE id=?", Integer.class, blockedId));
+            assertEquals(401, request(guest, "POST", "/api/auth/login", Map.of("id", blockedId, "pass", password)).status());
+
+            assertEquals(201, request(guest, "POST", "/api/users", registration(normalId)).status());
+            var owner = login(normalId, password);
+            var profile = profile(owner, normalPath);
+            assertEquals(200, profile.status());
+            assertEquals(normalId, profile.body().at("/data/user/id").textValue());
+            assertEquals(200, request(owner, "GET", "/api/users/" + normalPath + "/orders", null).status());
+            var duplicate = request(guest, "GET", availability + normalPath, null);
+            assertEquals(200, duplicate.status());
+            assertFalse(duplicate.body().at("/data/available").asBoolean(true));
+
+            String legacyHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(password.getBytes(StandardCharsets.UTF_8)));
+            assertEquals(1, sql.update("INSERT INTO pubburi.t_user(id,name,password_hash,role,auth_epoch) VALUES(?,?,?,'USER',?)",
+                    blockedId, "Authored imported account", legacyHash, UUID.randomUUID()));
+            var existing = login(blockedId, password);
+            var session = request(existing, "GET", "/api/auth/me", null);
+            assertEquals(200, session.status());
+            assertEquals(blockedId, session.body().at("/data/id").textValue());
+        } finally {
+            sql.update("DELETE FROM pubburi.t_user WHERE id IN (?,?)", blockedId, normalId);
+        }
     }
 
     @Test void profileUsesLatestGradeAndTenOrderedSnapshotsWithExistingOwnerBoundaries() throws Exception {

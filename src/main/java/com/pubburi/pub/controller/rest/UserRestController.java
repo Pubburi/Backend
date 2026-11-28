@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.pubburi.pub.controller.api.ApiError;
 import com.pubburi.pub.controller.api.ApiResponse;
 import com.pubburi.pub.controller.api.PageCriteria;
 import com.pubburi.pub.controller.api.PageResponse;
@@ -107,6 +108,10 @@ public class UserRestController {
 
 	@GetMapping("/users/id-available")
 	public ResponseEntity<ApiResponse<IdAvailableResponse>> isAvailable(@RequestParam String id) {
+		if (!JoinUserRequest.hasSlashFreeId(id)) {
+			ApiError error = new ApiError("VALIDATION_FAILED", "Invalid request", Map.of("id", JoinUserRequest.SLASH_NOT_ALLOWED));
+			return ResponseEntity.badRequest().body(new ApiResponse<>(null, null, error));
+		}
 		return ResponseEntity.ok(ApiResponse.ok(new IdAvailableResponse(!userService.isUsedId(id))));
 	}
 
