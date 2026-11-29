@@ -69,7 +69,7 @@ public class ProductFeatureServiceImpl implements ProductFeatureService {
 		normalized.setProductId(productId);
 		normalized.setVolumeMl(changes.getVolumeMl());
 		normalized.setDescription(blankToNull(changes.getDescription()));
-		normalized.setSourceName(blankToNull(changes.getSourceName()));
+		normalized.setSourceName(ProductFeatures.normalizeSourceName(changes.getSourceName()));
 		normalized.setSourceUrl(blankToNull(changes.getSourceUrl()));
 		normalized.setSourceNote(blankToNull(changes.getSourceNote()));
 		normalized.setTasteTags(normalizeTags(changes.getTasteTags()));

@@ -195,6 +195,61 @@ class JpaProductWriteIntegrationTests extends JpaWriteTestSupport {
         assertTrue(json.readTree((String) deleted.get(5).get("payload")).path("document").isNull());
     }
 
+    @Test void invisibleSourceNamesCannotReplaceKnownFeaturesAndAreUnknownAlone() throws Exception {
+        var sql = control();
+        var admin = loggedIn("ADMIN");
+        var anonymous = client();
+        int id = create(admin, ownName());
+        String adminPath = "/api/admin/products/" + id + "/features";
+        String publicPath = "/api/products/" + id + "/features";
+        String visibleSource = "제조사\u00a0공식\u200b자료";
+        var invisibleSources = List.of("\u00a0", "\ufeff", "\u200b", " \t\u00a0\ufeff\u200b ");
+        try {
+            var reviewed = request(admin, "PUT", adminPath, Map.of("sourceName", " " + visibleSource + " ",
+                    "volumeMl", 750, "tasteTags", List.of("dry"), "aromaTags", List.of()));
+            assertEquals(200, reviewed.status());
+            var known = reviewed.body().path("data");
+            assertEquals(visibleSource, known.path("sourceName").textValue());
+            assertEquals(750, known.path("volumeMl").intValue());
+            assertEquals(json.readTree("[\"dry\"]"), known.path("tasteTags"));
+            assertEquals(json.readTree("[]"), known.path("aromaTags"));
+            var stable = state(sql, id);
+
+            for (String source : invisibleSources) {
+                for (var changes : List.of(Map.of("sourceName", source, "volumeMl", 500),
+                        Map.of("sourceName", source, "tasteTags", List.of()))) {
+                    var refused = request(admin, "PUT", adminPath, changes);
+                    assertEquals(400, refused.status());
+                    assertEquals("VALIDATION_FAILED", refused.body().at("/error/code").textValue());
+                    assertTrue(stable.equals(state(sql, id)), "Rejected source must preserve features, tags and the search event state");
+                }
+            }
+            var preserved = request(anonymous, "GET", publicPath, null);
+            assertEquals(200, preserved.status());
+            assertEquals(known, preserved.body().path("data"));
+
+            for (String source : invisibleSources) {
+                var cleared = request(admin, "PUT", adminPath, Map.of("sourceName", source));
+                assertEquals(200, cleared.status());
+                var unknown = cleared.body().path("data");
+                for (String field : List.of("sourceName", "volumeMl", "description", "tasteTags", "aromaTags")) {
+                    assertTrue(unknown.path(field).isNull(), field);
+                }
+                var observed = request(anonymous, "GET", publicPath, null);
+                assertEquals(200, observed.status());
+                assertEquals(unknown, observed.body().path("data"));
+            }
+            assertNull(sql.queryForObject("SELECT source_name FROM pubburi.t_product_feature WHERE product_id=?", String.class, id));
+            String retainedSource = invisibleSources.get(0);
+            assertEquals(1, sql.update("UPDATE pubburi.t_product_feature SET source_name=? WHERE product_id=?", retainedSource, id));
+            var retained = request(anonymous, "GET", publicPath, null);
+            assertEquals(200, retained.status());
+            assertEquals(retainedSource, retained.body().at("/data/sourceName").textValue());
+        } finally {
+            assertEquals(200, request(admin, "DELETE", "/api/admin/products/" + id, null).status());
+        }
+    }
+
     @Test void deleteKeepsOrderSnapshotsAndRecreatedExplicitIdContinuesItsVersion() throws Exception {
         var sql = control();
         var admin = loggedIn("ADMIN");
