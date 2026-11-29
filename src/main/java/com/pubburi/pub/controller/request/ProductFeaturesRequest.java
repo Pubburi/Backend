@@ -37,7 +37,7 @@ public record ProductFeaturesRequest(
 	@AssertTrue(message = "Known attributes require sourceName; a source record does not grant usage rights")
 	public boolean isSourcePresentForKnownFeatures() {
 		return (volumeMl == null && blank(description) && tasteTags == null && aromaTags == null)
-				|| !blank(sourceName);
+				|| ProductFeatures.normalizeSourceName(sourceName) != null;
 	}
 
 	@JsonIgnore

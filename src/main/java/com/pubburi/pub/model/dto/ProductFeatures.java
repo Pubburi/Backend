@@ -15,6 +15,14 @@ public class ProductFeatures {
 	private String sourceUrl;
 	private String sourceNote;
 
+	public static String normalizeSourceName(String value) {
+		if (value == null || value.codePoints().allMatch(point -> Character.isWhitespace(point)
+				|| Character.isSpaceChar(point) || Character.getType(point) == Character.FORMAT)) {
+			return null;
+		}
+		return value.strip();
+	}
+
 	public int getProductId() { return productId; }
 	public void setProductId(int productId) { this.productId = productId; }
 	public Integer getVolumeMl() { return volumeMl; }
