@@ -110,6 +110,19 @@ def run(environ):
                 (ROOT / "data.sql").read_text(), timeout=40)
             if sql("SELECT COUNT(*) FROM " + name + ".t_comment") != "0":
                 raise ValueError("source_ci_bootstrap_contains_sample_reviews")
+            reviewed = sql(f"""USE {name};
+                SELECT f.product_id, p.name, f.volume_ml, f.source_name, f.source_url, f.taste_known, f.aroma_known
+                FROM t_product_feature f JOIN t_product p ON p.id = f.product_id
+                ORDER BY f.product_id;
+                """)
+            expected = (
+                "10\t붉은 원숭이\tNULL\t술샘\thttps://sulseam.com/bbs/board.php?bo_table=product2&wr_id=6\t0\t0",
+                "31\t추사 40%\tNULL\t예산사과와인\thttps://xn--vf4b19u.com/_wg/import/sub/page_05.html\t0\t0",
+                "44\t조니워커 블루 750ml\t750\t조니워커\thttps://www.johnniewalker.com/en-us/our-whisky/core-range/johnnie-walker-blue-label\t0\t0",
+                "65\t에비스 캔 500ml\t500\t삿포로맥주\thttps://www.sapporobeer.jp/product/beer/yebisu/\t0\t0",
+            )
+            if reviewed != "\n".join(expected) or sql("SELECT COUNT(*) FROM " + name + ".t_product_feature_tag") != "0":
+                raise ValueError("source_ci_bootstrap_reviewed_product_features_changed")
             # Migration coverage retains authored opinions only in these disposable CI copies.
             sql("USE " + name + "; INSERT INTO t_comment (user_id,product_id,rating,comment) VALUES "
                 "('id01',1,4.5,'시원하고 좋아요!'),('id02',2,4.0,'깔끔한 소주'),('id03',5,5.0,'분위기 있을 때 최고');")

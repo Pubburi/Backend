@@ -173,6 +173,34 @@ INSERT INTO t_product (name, type, price, img, abv, order_count) VALUES
 ('쿠보타 준마이 다이긴죠', '사케', 47000, 'sake9.png', 15.00, 57),
 ('미이노코토부키 준마이 긴죠', '사케', 59000, 'sake10.png', 14.00, 79);
 
+-- 제조사 정보와 식별값이 일치하는 새 시드 상품에만 확인된 특성을 넣습니다.
+INSERT INTO t_product_feature
+    (product_id, volume_ml, description, taste_known, aroma_known, source_name, source_url, source_note)
+SELECT p.id, reviewed.volume_ml, reviewed.description, FALSE, FALSE,
+       reviewed.source_name, reviewed.source_url, reviewed.source_note
+FROM t_product p
+JOIN (
+    SELECT 10 AS product_id, '붉은 원숭이' AS name, '탁주' AS product_type, 10.80 AS abv,
+           CAST(NULL AS SIGNED) AS volume_ml, '쌀과 홍국을 사용한 살균 탁주입니다.' AS description,
+           '술샘' AS source_name, 'https://sulseam.com/bbs/board.php?bo_table=product2&wr_id=6' AS source_url,
+           '제조사 자료에서 원료와 주종을 확인했습니다. 이 판본의 용량은 미확인입니다.' AS source_note
+    UNION ALL
+    SELECT 31, '추사 40%', '증류주', 40.00, NULL, '사과를 발효·증류한 뒤 오크통에서 숙성합니다.',
+           '예산사과와인', 'https://xn--vf4b19u.com/_wg/import/sub/page_05.html',
+           '제조사 자료에서 제조 방식을 확인했습니다. 이 판본의 용량은 미확인입니다.'
+    UNION ALL
+    SELECT 44, '조니워커 블루 750ml', '위스키', 40.00, 750, '블렌디드 스카치 위스키입니다.',
+           '조니워커', 'https://www.johnniewalker.com/en-us/our-whisky/core-range/johnnie-walker-blue-label',
+           '제조사 자료에서 주종과 750mL 규격을 확인했습니다.'
+    UNION ALL
+    SELECT 65, '에비스 캔 500ml', '맥주', 5.00, 500, '맥아와 홉을 사용한 맥주입니다.',
+           '삿포로맥주', 'https://www.sapporobeer.jp/product/beer/yebisu/',
+           '제조사 자료에서 원료와 500mL 캔 규격을 확인했습니다.'
+) reviewed ON p.id = reviewed.product_id
+    AND CAST(p.name AS BINARY) = CAST(reviewed.name AS BINARY)
+    AND CAST(p.type AS BINARY) = CAST(reviewed.product_type AS BINARY)
+    AND ROUND(p.abv, 2) = reviewed.abv;
+
 -- 주문 테이블
 CREATE TABLE t_order (
     o_id INT AUTO_INCREMENT PRIMARY KEY,
