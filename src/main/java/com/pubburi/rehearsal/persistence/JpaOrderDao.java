@@ -14,13 +14,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class JpaOrderDao implements OrderDao {
     static final String ORDER_VIEW = "select new com.pubburi.rehearsal.persistence.OrderView(o.id,o.userId,o.orderType,o.orderTable,o.orderTime,o.completed,o.totalPrice,o.priceBasis) from RehearsalOrder o";
+    // Receipts display the canonical account while retaining the stored FK and deleted-owner history.
+    private static final String ORDER_INFO_VIEW = """
+        select new com.pubburi.rehearsal.persistence.OrderView(o.id,u.id,o.orderType,o.orderTable,o.orderTime,o.completed,o.totalPrice,o.priceBasis)
+        from RehearsalOrder o left join RehearsalUser u on u.id=o.userId
+        """;
     static final String DETAIL_VIEW = "select new com.pubburi.rehearsal.persistence.OrderDetailView(d.id,d.orderId,d.productId,d.quantity,d.productName,d.productType,d.productImg,d.unitPrice,d.sumPrice) from RehearsalOrderDetail d";
     private final OrderRepository orders;
     @PersistenceContext private EntityManager entityManager;
     public JpaOrderDao(OrderRepository orders) { this.orders = orders; }
 
-    private List<OrderView> page(String userId, int limit, int offset) {
-        var query = entityManager.createQuery(ORDER_VIEW + (userId == null ? "" : " where o.userId=:userId") + " order by o.id desc", OrderView.class);
+    private List<OrderView> page(String projection, String userId, int limit, int offset) {
+        var query = entityManager.createQuery(projection + (userId == null ? "" : " where o.userId=:userId") + " order by o.id desc", OrderView.class);
         if (userId != null) query.setParameter("userId", userId);
         return query.setFirstResult(offset).setMaxResults(limit).getResultList();
     }
@@ -29,14 +34,11 @@ public class JpaOrderDao implements OrderDao {
             .setParameter("id", id).setMaxResults(1).getResultList();
         return rows.isEmpty() ? null : rows.get(0);
     }
-    @Override public List<Order> selectByUserId(String userId) { return userId == null ? List.of() : page(userId, Integer.MAX_VALUE, 0).stream().map(OrderView::dto).toList(); }
+    @Override public List<Order> selectByUserId(String userId) { return userId == null ? List.of() : page(ORDER_VIEW, userId, Integer.MAX_VALUE, 0).stream().map(OrderView::dto).toList(); }
     @Override public Order selectById(int id) { var row = find(id); return row == null ? null : row.dto(); }
     @Override public OrderInfo selectOrderInfo(int id) {
-        // Return the DB's canonical owner identity while preserving the stored FK text/history.
-        var rows=entityManager.createQuery("""
-            select new com.pubburi.rehearsal.persistence.OrderView(o.id,u.id,o.orderType,o.orderTable,o.orderTime,o.completed,o.totalPrice,o.priceBasis)
-            from RehearsalOrder o left join RehearsalUser u on u.id=o.userId where o.id=:id
-            """,OrderView.class).setParameter("id",id).setMaxResults(1).getResultList();
+        var rows = entityManager.createQuery(ORDER_INFO_VIEW + " where o.id=:id", OrderView.class)
+            .setParameter("id", id).setMaxResults(1).getResultList();
         return rows.isEmpty()?null:rows.get(0).info();
     }
     @Override @Transactional public int insert(Order order) {
@@ -64,12 +66,12 @@ public class JpaOrderDao implements OrderDao {
             .setParameter("ids", ids).getResultList().stream().map(OrderDetailView::info).toList();
     }
     @Override public List<OrderInfo> selectOrderInfoListByUserId(String userId) { return selectOrderInfoPageByUserId(userId, Integer.MAX_VALUE, 0); }
-    @Override public List<OrderInfo> selectOrderInfoPageByUserId(String userId, int limit, int offset) { return userId == null ? List.of() : page(userId, limit, offset).stream().map(OrderView::info).toList(); }
+    @Override public List<OrderInfo> selectOrderInfoPageByUserId(String userId, int limit, int offset) { return userId == null ? List.of() : page(ORDER_INFO_VIEW, userId, limit, offset).stream().map(OrderView::info).toList(); }
     @Override public int countOrderInfoByUserId(String userId) {
         return Math.toIntExact(entityManager.createQuery("select count(o) from RehearsalOrder o where o.userId=:id", Long.class).setParameter("id", userId).getSingleResult());
     }
     @Override public List<OrderInfo> selectAllOrderInfo() { return selectAllOrderInfoPaged(Integer.MAX_VALUE, 0); }
-    @Override public List<OrderInfo> selectAllOrderInfoPaged(int limit, int offset) { return page(null, limit, offset).stream().map(OrderView::info).toList(); }
+    @Override public List<OrderInfo> selectAllOrderInfoPaged(int limit, int offset) { return page(ORDER_INFO_VIEW, null, limit, offset).stream().map(OrderView::info).toList(); }
     @Override public int countAllOrderInfo() { return Math.toIntExact(orders.count()); }
     private List<OrderInfo> recent(String id, int months) {
         // MySQL NOW() is statement time. PostgreSQL CURRENT_TIMESTAMP would freeze at an outer TX's start.
