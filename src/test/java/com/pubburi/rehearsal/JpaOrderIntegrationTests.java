@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pubburi.pub.model.dao.OrderDao;
 import com.pubburi.pub.model.dto.Order;
 import com.pubburi.pub.model.dto.OrderDetail;
@@ -160,6 +161,74 @@ class JpaOrderIntegrationTests extends JpaOrderTestSupport {
             assertEquals(3, sql.queryForObject("SELECT stamps FROM pubburi.t_user WHERE id=?", Integer.class, user));
             assertEquals(3, sql.queryForObject("SELECT order_count FROM pubburi.t_product WHERE id=?", Integer.class, product));
         } finally { clean(sql, user, product); }
+    }
+
+    @Test void orderReceiptsUseOneCanonicalOwnerWithoutRewritingTheOriginalForeignKey() throws Exception {
+        var sql = control();
+        var admin = loggedIn("ADMIN");
+        String user = addUser();
+        String alias = user.toUpperCase(Locale.ROOT);
+        int product = create(admin, ownName());
+        var buyer = loginUser(user);
+        var createdIds = new ArrayList<Integer>();
+        try {
+            var initialPage = request(admin, "GET", "/api/admin/orders?size=2", null);
+            assertEquals(200, initialPage.status());
+            int initialTotal = initialPage.body().at("/data/total").intValue();
+            var normalReply = request(buyer, "POST", "/api/orders", order(product, 1));
+            assertEquals(201, normalReply.status());
+            var normal = normalReply.body().path("data");
+            createdIds.add(normal.path("oId").intValue());
+            var onBehalf = new HashMap<>(order(product, 2));
+            onBehalf.put("userId", alias);
+            var aliasedReply = request(admin, "POST", "/api/orders", onBehalf);
+            assertEquals(201, aliasedReply.status());
+            var receipt = aliasedReply.body().path("data");
+            int id = receipt.path("oId").intValue();
+            createdIds.add(id);
+            assertEquals(user, receipt.path("userId").textValue());
+            assertEquals(alias, sql.queryForObject("SELECT user_id FROM pubburi.t_order WHERE o_id=?", String.class, id));
+
+            var before = orderState(sql, user, product);
+            var detail = request(buyer, "GET", "/api/orders/" + id, null);
+            assertEquals(200, detail.status());
+            assertEquals(receipt, detail.body().path("data"));
+            var expectedPage = json.valueToTree(List.of(receipt, normal));
+            var memberPage = request(buyer, "GET", "/api/users/" + user + "/orders?size=2", null);
+            assertEquals(200, memberPage.status());
+            assertEquals(expectedPage, memberPage.body().at("/data/items"));
+            assertEquals(2, memberPage.body().at("/data/total").intValue());
+            var profile = request(buyer, "GET", "/api/users/" + user + "/profile", null);
+            assertEquals(200, profile.status());
+            assertEquals(user, profile.body().at("/data/user/id").textValue());
+            assertEquals(expectedPage, profile.body().at("/data/orders"));
+            var adminPage = request(admin, "GET", "/api/admin/orders?size=2", null);
+            assertEquals(200, adminPage.status());
+            assertEquals(expectedPage, adminPage.body().at("/data/items"));
+            assertEquals(initialTotal + 2, adminPage.body().at("/data/total").intValue());
+            var adminSecondPage = request(admin, "GET", "/api/admin/orders?page=2&size=1", null);
+            assertEquals(200, adminSecondPage.status());
+            assertEquals(normal, adminSecondPage.body().at("/data/items/0"));
+            assertEquals(alias, orders.selectById(id).getUserId());
+            assertEquals(List.of(alias, user), orders.selectByUserId(user).stream().map(Order::getUserId).toList());
+            assertTrue(before.equals(orderState(sql, user, product)), "Receipt reads must preserve stored order and ledger state");
+
+            assertEquals(200, request(admin, "DELETE", "/api/admin/users/" + user, null).status());
+            ObjectNode retained = receipt.deepCopy();
+            retained.putNull("userId");
+            retained.putNull("orderTable");
+            var detachedDetail = request(admin, "GET", "/api/orders/" + id, null);
+            assertEquals(200, detachedDetail.status());
+            assertEquals(retained, detachedDetail.body().path("data"));
+            var detachedPage = request(admin, "GET", "/api/admin/orders?size=1", null);
+            assertEquals(200, detachedPage.status());
+            assertEquals(retained, detachedPage.body().at("/data/items/0"));
+            assertEquals(initialTotal + 2, detachedPage.body().at("/data/total").intValue());
+        } finally {
+            for (int id : createdIds) sql.update("DELETE FROM pubburi.t_order WHERE o_id=?", id);
+            users.removeUser(user);
+            sql.update("DELETE FROM pubburi.t_product WHERE id=? AND name LIKE 'ci_jpa_write_%'", product);
+        }
     }
 
     @Test void createdReceiptIsBuiltBeforeTheOrderBecomesVisibleToOtherTransactions() throws Exception {
