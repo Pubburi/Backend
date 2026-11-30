@@ -116,6 +116,63 @@ class JpaHttpIntegrationTests {
         }
     }
 
+    @Test void marketWritesRequireBothCoordinatesAndRetainSavedLocation() throws Exception {
+        var admin = client();
+        login(admin, required("PUBBURI_JPA_ADMIN_ID"), required("PUBBURI_JPA_ADMIN_PASSWORD"));
+        var reader = client();
+        String collection = "/api/admin/markets";
+        var input = market("Authored market coordinates " + UUID.randomUUID());
+        var created = request(admin, "POST", collection, input);
+        assertEquals(201, created.status());
+        var saved = created.body().path("data");
+        int id = saved.path("id").intValue();
+        assertTrue(id > 0);
+        String edit = collection + "/" + id;
+        String detail = "/api/markets/" + id;
+        var authoredIds = new ArrayList<>(List.of(id));
+        try {
+            assertEquals(37.123456789, saved.path("latitude").doubleValue());
+            assertEquals(127.987654321, saved.path("longitude").doubleValue());
+            var count = sql.queryForObject("SELECT count(*) FROM pubburi.t_market", Long.class);
+            for (String coordinate : List.of("latitude", "longitude")) {
+                var omitted = new HashMap<>(input);
+                omitted.remove(coordinate);
+                var explicitNull = new HashMap<>(input);
+                explicitNull.put(coordinate, null);
+                for (var invalid : List.of(omitted, explicitNull)) {
+                    var post = request(admin, "POST", collection, invalid);
+                    if (post.status() == 201) authoredIds.add(post.body().at("/data/id").intValue());
+                    var put = request(admin, "PUT", edit, invalid);
+                    for (var refused : List.of(post, put)) {
+                        assertEquals(400, refused.status());
+                        assertEquals("VALIDATION_FAILED", refused.body().at("/error/code").textValue());
+                        assertTrue(refused.body().at("/error/fields/" + coordinate).isTextual());
+                    }
+                    var retained = request(reader, "GET", detail, null);
+                    assertEquals(200, retained.status());
+                    assertEquals(saved, retained.body().path("data"));
+                }
+            }
+            assertEquals(count, sql.queryForObject("SELECT count(*) FROM pubburi.t_market", Long.class));
+
+            var explicitZero = new HashMap<>(input);
+            explicitZero.put("latitude", 0);
+            explicitZero.put("longitude", 0);
+            assertEquals(200, request(admin, "PUT", edit, explicitZero).status());
+            var updated = request(reader, "GET", detail, null);
+            assertEquals(200, updated.status());
+            for (String coordinate : List.of("latitude", "longitude")) {
+                var number = updated.body().path("data").path(coordinate);
+                assertTrue(number.isNumber());
+                assertEquals(0.0, number.doubleValue());
+            }
+        } finally {
+            for (int authoredId : authoredIds) {
+                assertEquals(200, request(admin, "DELETE", collection + "/" + authoredId, null).status());
+            }
+        }
+    }
+
     @Test void realHttpSessionPermissionsAndMarketCrudUseJpaAndPreserveDtoContract()throws Exception {
         for(String ddl:List.of("CREATE TABLE pubburi.ci_jpa_forbidden(id INT)","ALTER TABLE pubburi.t_market ADD COLUMN ci_jpa_forbidden INT","DROP TABLE pubburi.t_market")) {
             var rejected=assertThrows(org.springframework.dao.DataAccessException.class,()->sql.execute(ddl));assertEquals("42501",((SQLException)rejected.getMostSpecificCause()).getSQLState());
