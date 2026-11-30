@@ -11,7 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @Transactional(readOnly = true)
 public class JpaCommentDao implements CommentDao {
-    private static final String VIEW = "select new com.pubburi.pub.model.dto.Comment(c.id,c.userId,c.productId,c.rating,c.comment) from RehearsalComment c";
+    // Resolve the account through its foreign key while preserving the stored import spelling.
+    private static final String VIEW = """
+        select new com.pubburi.pub.model.dto.Comment(c.id,u.id,c.productId,c.rating,c.comment)
+        from RehearsalComment c join RehearsalUser u on u.id=c.userId
+        """;
     private final CommentRepository comments;
     private final CommentTagRepository tags;
     @PersistenceContext private EntityManager entityManager;

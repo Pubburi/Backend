@@ -68,6 +68,55 @@ class JpaCommentIntegrationTests extends JpaAccountTestSupport {
         } finally { clean(sql, user, product, List.of()); }
     }
 
+    @Test void importedReviewUsesTheCanonicalAuthorInListsAndMemberEdits() throws Exception {
+        var sql = control();
+        var admin = loggedIn("ADMIN");
+        String user = join();
+        int product = create(admin, ownName());
+        try {
+            var owner = login(user, password);
+            var normal = request(owner, "POST", "/api/comments", review(product, 1.25f, "새 후기"));
+            assertEquals(201, normal.status());
+            var imported = request(owner, "POST", "/api/comments", Map.of("productId", product, "rating", 3.75,
+                    "comment", "이관 후기", "tasteTags", List.of("산미")));
+            assertEquals(201, imported.status());
+            int id = imported.body().at("/data/id").intValue();
+            String preservedId = user.toUpperCase(Locale.ROOT);
+            assertEquals(1, sql.update("UPDATE pubburi.t_comment SET user_id=? WHERE id=?", preservedId, id));
+
+            String editPath = "/api/comments/" + id;
+            var input = Map.of("rating", 4.75, "comment", "내 이관 후기 수정");
+            assertEquals(401, request(client(), "PUT", editPath, input).status());
+            assertEquals(403, request(loggedIn("USER"), "PUT", editPath, input).status());
+            var edited = request(owner, "PUT", editPath, input);
+            assertEquals(200, edited.status());
+            var saved = edited.body().path("data");
+            assertEquals(json.valueToTree(Map.of("id", id, "userId", user, "productId", product,
+                    "rating", 4.75, "comment", "내 이관 후기 수정")), saved);
+
+            String listing = path(product) + "?sort=rating_desc&size=1&includeSummary=true&includeTasteTags=true";
+            var publicPage = request(client(), "GET", listing, null);
+            assertEquals(200, publicPage.status());
+            var data = publicPage.body().path("data");
+            assertEquals(2, data.path("total").intValue());
+            assertTrue(data.path("hasNext").booleanValue());
+            assertEquals(2, data.at("/ratingSummary/count").intValue());
+            assertEquals(0, new BigDecimal("3.00").compareTo(data.at("/ratingSummary/average").decimalValue()));
+            var reviewed = data.at("/items/0");
+            saved.fields().forEachRemaining(field -> assertEquals(field.getValue(), reviewed.path(field.getKey())));
+            assertEquals(json.valueToTree(List.of("산미")), reviewed.path("tasteTags"));
+            var nextPage = request(client(), "GET", listing + "&page=2", null);
+            assertEquals(200, nextPage.status());
+            assertEquals(normal.body().at("/data/id"), nextPage.body().at("/data/items/0/id"));
+            assertEquals(user, nextPage.body().at("/data/items/0/userId").textValue());
+
+            var adminPage = request(admin, "GET", "/api/admin/comments?size=1", null);
+            assertEquals(200, adminPage.status());
+            assertEquals(saved, adminPage.body().at("/data/items/0"));
+            assertEquals(preservedId, sql.queryForObject("SELECT user_id FROM pubburi.t_comment WHERE id=?", String.class, id));
+        } finally { clean(sql, user, product, List.of()); }
+    }
+
     @Test void adminPageKeepsItsItemsAndTotalWhenTheAuthorDeletesAReadReview() throws Exception {
         var sql = control(); var admin = loggedIn("ADMIN"); String user = join(); int product = create(admin, ownName());
         var executor = Executors.newSingleThreadExecutor();
