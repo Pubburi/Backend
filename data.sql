@@ -189,9 +189,25 @@ JOIN (
            '예산사과와인', 'https://xn--vf4b19u.com/_wg/import/sub/page_05.html',
            '제조사 자료에서 제조 방식을 확인했습니다. 이 판본의 용량은 미확인입니다.'
     UNION ALL
+    SELECT 32, '서울의 밤 25%', '증류주', 25.00, NULL, '황매실을 증류한 원액에 노간주나무 열매를 더한 술입니다.',
+           '더한주류', 'https://www.thehan.kr/product/seoulnight',
+           '제조사 자료에서 원료와 도수를 확인했습니다. 이 판본의 용량은 미확인입니다.'
+    UNION ALL
+    SELECT 41, '산토리 올드 위스키', '위스키', 43.00, NULL, '몰트와 그레인 원액을 섞은 일본 위스키입니다.',
+           '산토리홀딩스', 'https://www.suntory.co.jp/whisky/products/0000000038/0000002351.html',
+           '제조사 자료에서 원료와 주종을 확인했습니다. 이 판본의 용량은 미확인입니다.'
+    UNION ALL
     SELECT 44, '조니워커 블루 750ml', '위스키', 40.00, 750, '블렌디드 스카치 위스키입니다.',
            '조니워커', 'https://www.johnniewalker.com/en-us/our-whisky/core-range/johnnie-walker-blue-label',
            '제조사 자료에서 주종과 750mL 규격을 확인했습니다.'
+    UNION ALL
+    SELECT 58, '론 자카파 23 750ml', '양주', 40.00, 750, '서로 다른 기간 동안 숙성한 럼을 섞어 만듭니다.',
+           '론 자카파', 'https://www.zacaparum.com/en-us/rums/zacapa-23-centenario',
+           '제조사 자료에서 숙성 방식과 750mL 규격을 확인했습니다.'
+    UNION ALL
+    SELECT 64, '아사히 슈퍼 드라이 생맥주 캔', '맥주', 5.00, NULL, '캔 뚜껑을 열면 거품이 생기도록 설계된 맥주입니다.',
+           '아사히맥주', 'https://www.asahibeer.co.jp/brand/superdry/namajokkikan/',
+           '제조사 자료에서 캔의 구조와 도수를 확인했습니다. 이 판본의 용량은 미확인입니다.'
     UNION ALL
     SELECT 65, '에비스 캔 500ml', '맥주', 5.00, 500, '맥아와 홉을 사용한 맥주입니다.',
            '삿포로맥주', 'https://www.sapporobeer.jp/product/beer/yebisu/',
