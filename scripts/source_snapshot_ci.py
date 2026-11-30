@@ -118,7 +118,11 @@ def run(environ):
             expected = (
                 "10\t붉은 원숭이\tNULL\t술샘\thttps://sulseam.com/bbs/board.php?bo_table=product2&wr_id=6\t0\t0",
                 "31\t추사 40%\tNULL\t예산사과와인\thttps://xn--vf4b19u.com/_wg/import/sub/page_05.html\t0\t0",
+                "32\t서울의 밤 25%\tNULL\t더한주류\thttps://www.thehan.kr/product/seoulnight\t0\t0",
+                "41\t산토리 올드 위스키\tNULL\t산토리홀딩스\thttps://www.suntory.co.jp/whisky/products/0000000038/0000002351.html\t0\t0",
                 "44\t조니워커 블루 750ml\t750\t조니워커\thttps://www.johnniewalker.com/en-us/our-whisky/core-range/johnnie-walker-blue-label\t0\t0",
+                "58\t론 자카파 23 750ml\t750\t론 자카파\thttps://www.zacaparum.com/en-us/rums/zacapa-23-centenario\t0\t0",
+                "64\t아사히 슈퍼 드라이 생맥주 캔\tNULL\t아사히맥주\thttps://www.asahibeer.co.jp/brand/superdry/namajokkikan/\t0\t0",
                 "65\t에비스 캔 500ml\t500\t삿포로맥주\thttps://www.sapporobeer.jp/product/beer/yebisu/\t0\t0",
             )
             if reviewed != "\n".join(expected) or sql("SELECT COUNT(*) FROM " + name + ".t_product_feature_tag") != "0":
